@@ -75,16 +75,28 @@ jobs:
           yes | sdkmanager --licenses > /dev/null || true
           sdkmanager --install "platforms;android-34" "build-tools;34.0.0" "ndk;26.2.11394342" "cmake;3.22.1"
 
-      - name: Set up Node.js for React Native dependencies
+      - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: "18"
-          cache: yarn
-          cache-dependency-path: src/rn_out/yarn.lock
 
-      - name: Install React Native dependencies
-        working-directory: src/rn_out
-        run: yarn install --frozen-lockfile --network-timeout 600000
+      - name: Install JavaScript dependencies when present
+        run: |
+          PKG=$(find src -type f -name package.json -not -path '*/node_modules/*' | head -n 1)
+          if [ -z "$PKG" ]; then
+            echo "No package.json in the supplied source ZIP; continuing with the bundled Android project."
+            exit 0
+          fi
+          DIR=$(dirname "$PKG")
+          echo "Found JavaScript project at $DIR"
+          cd "$DIR"
+          if [ -f yarn.lock ]; then
+            yarn install --frozen-lockfile --network-timeout 600000
+          elif [ -f package-lock.json ]; then
+            npm ci
+          else
+            npm install
+          fi
 
       - name: Build debug APK
         working-directory: ${{ env.PROJECT }}
