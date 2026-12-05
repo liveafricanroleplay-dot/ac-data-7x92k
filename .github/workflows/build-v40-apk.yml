@@ -1,0 +1,70 @@
+name: Build AFRO CITY RP V40 APK
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/build-v40-apk.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Download V40 release ZIP
+        run: |
+          curl -fL --retry 3 --retry-delay 5 \
+            "https://github.com/liveafricanroleplay-dot/ac-data-7x92k/releases/download/V0/AFRO_CITY_RP_Launcher_v40_AfroBrand_ServerList.zip" \
+            -o v40-launcher.zip
+          echo "Downloaded archive size:"
+          du -h v40-launcher.zip
+
+      - name: Extract V40 project
+        run: |
+          mkdir source
+          unzip -q v40-launcher.zip -d source
+          echo "Archive top-level contents:"
+          ls -la source
+          PROJECT_DIR="$(find "$GITHUB_WORKSPACE/source" -type f \\( -name gradlew -o -name settings.gradle -o -name settings.gradle.kts \\) -printf '%h\n' | sort -u | head -n 1)"
+          if [ -z "$PROJECT_DIR" ]; then
+            echo "::error::No Gradle Android project (gradlew/settings.gradle) was found in the V40 ZIP."
+            find source -maxdepth 3 -type f | head -200
+            exit 1
+          fi
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          echo "Found project at: $PROJECT_DIR"
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Build APK
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: |
+          if [ -f ./gradlew ]; then
+            chmod +x ./gradlew
+            ./gradlew --no-daemon --stacktrace assembleDebug
+          else
+            echo "::error::The V40 project has no Gradle wrapper. Add gradlew and gradle/wrapper files to build it."
+            exit 1
+          fi
+
+      - name: Upload APK
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: AFRO-CITY-RP-V40-APK
+          path: |
+            source/**/build/outputs/apk/**/*.apk
+            source/**/build/outputs/apk/*.apk
+          if-no-files-found: error
+          retention-days: 14
